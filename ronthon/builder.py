@@ -102,7 +102,7 @@ def _prototype(llm: LLM, ctx, idea: Idea, brief: dict, folder: Path, hid: str) -
     raise RuntimeError("The prototype still had problems after 5 rounds: " + "; ".join(problems[:3]))
 
 
-def _pack(llm: LLM, idea: Idea, code: str, brief: dict, facts: str, history: list[str]) -> Pack:
+def _pack(llm: LLM, idea: Idea, code: str, brief: dict, facts: str, history: list[str], shots: list[Path]) -> Pack:
     limit = min(brief.get("video_max_seconds") or 180, 180)
     base = (f"<event>\n{json.dumps(brief, ensure_ascii=False)}\n</event>\n\n<project>\n{idea.model_dump_json()}\n</project>\n\n"
             f"<code>\n{code}\n</code>\n\n<build_problems_that_were_fixed>\n" + ("\n".join(history) or "none") +
@@ -110,15 +110,17 @@ def _pack(llm: LLM, idea: Idea, code: str, brief: dict, facts: str, history: lis
     task = ("Write the submission. Challenges and learnings come only from the build problems listed. Say in 'How it was built' "
             "that an AI agent (Claude) wrote the code, deck and video under the entrant's direction. Plans belong under "
             f"'What's next' and are worded as plans. Slide narration in total: under {int(limit * 0.35 * 2.3)} words.")
+    pictures = [b for i, s in enumerate(shots) for b in ({"type": "text", "text": f"Screenshot {i + 1}:"}, image_block(s))]
     complaints: list[str] = []
     for _ in range(3):
         extra = "\n\nRemove or correct these false claims from the last draft:\n" + "\n".join(complaints) if complaints else ""
         pack = llm.ask("write-up", "You write clear, specific hackathon submissions in plain English. " + HONESTY,
-                       f"{base}\n\n{task}{extra}", Pack)
+                       [*pictures, {"type": "text", "text": f"{base}\n\n{task}{extra}"}], Pack)
         complaints = llm.ask(
             "fact-check", "You check a hackathon submission against its source code. List every statement of fact that the code or "
-            "the entrant facts do not support. Opinions, clearly worded plans and common knowledge are fine.",
-            f"{base}\n\n<submission>\n{pack.model_dump_json()}\n</submission>", Claims).false_claims
+            "the entrant facts do not support. Opinions, clearly worded plans and common "
+            "knowledge are fine. Also list any slide whose words do not match the screenshot it shows.",
+            [*pictures, {"type": "text", "text": f"{base}\n\n<submission>\n{pack.model_dump_json()}\n</submission>"}], Claims).false_claims
         if not complaints:
             return pack
     raise RuntimeError("The write-up kept making claims the project does not support: " + "; ".join(complaints[:3]))
@@ -132,7 +134,7 @@ def build(llm: LLM, hack: dict, cfg: dict, facts: str, folder: Path) -> dict:
     db.log(f"Idea: {idea.name}. {idea.one_liner}", hid)
     with browser.sandbox(scale=1.5) as ctx:
         code, demo, shots, history = _prototype(llm, ctx, idea, brief, folder, hid)
-        pack = _pack(llm, idea, code, brief, facts, history)
+        pack = _pack(llm, idea, code, brief, facts, history, shots)
         accent = deck.colour(idea.accent_hex)
         _, _, frames = deck.render(ctx, pack.slides, idea.name, pack.tagline, accent, shots, folder)
         db.log("Deck ready (PowerPoint and PDF)", hid)

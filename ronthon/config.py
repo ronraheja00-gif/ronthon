@@ -29,8 +29,8 @@ DEFAULTS = {
         "discover_every_hours": 12,
         "inbox_every_minutes": 30,
         "sources": ["unstop", "devfolio", "websearch"],
-        "use_devpost": False,         # off by default: Devpost's terms forbid automated access
-        "use_youtube": False,         # off by default: YouTube's terms restrict automated access
+        "use_devpost": True,          # the owner chose this knowing that Devpost's terms forbid automated access
+        "use_youtube": True,          # the owner chose this knowing that YouTube restricts automated access
         "voice": "en_US-lessac-high",
         "show_browser": True,
     },

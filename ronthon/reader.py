@@ -12,7 +12,18 @@ from . import browser, db
 from .llm import LLM
 
 MAX_CHARS = 250_000
-LINK_WORDS = re.compile(r"rule|faq|prize|schedule|timeline|criteria|eligib|guideline|problem|theme|track|submission|resource", re.I)
+LINK_WORDS = re.compile(r"rule|faq|prize|schedule|timeline|criteria|eligib|guideline|problem|theme|track|submission", re.I)
+
+
+# On sites that host many events, only pages below the event's own address belong to it.
+SHARED_HOSTS = ("unstop.com", "devfolio.co", "hackerearth.com", "dorahacks.io", "lablab.ai", "hack2skill.com")
+
+EXPAND = r"""() => { let n = 0;
+  const more = /^(read|show|view|see) (more|full|all)( details| rules)?\W*$/i, hit = e => more.test(e.textContent.trim());
+  document.querySelectorAll('button,a,span,div,p').forEach(e => {
+    const link = e.closest('a[href]');
+    if (n < 25 && hit(e) && ![...e.children].some(hit) && !(link && !/^(#|javascript)/.test(link.getAttribute('href')))) { e.click(); n++; } });
+  document.querySelectorAll('details:not([open])').forEach(d => d.open = true); return n; }"""
 
 
 class Pick(BaseModel):
@@ -41,7 +52,8 @@ class Brief(BaseModel):
     summary: str = Field(description="What the event wants, in 2-4 plain sentences")
     themes: list[str]
     problem_statements: list[str]
-    accepts_entries_now: bool
+    can_register_now: bool = Field(description="True if registration or sign-up is open now, even if the work is handed in later")
+    accepts_entries_now: bool = Field(description="True if the work itself (idea, deck or project) can be handed in now")
     opens_on: Optional[str] = Field(description="YYYY-MM-DD if entries open later, else null")
     deadline_utc: Optional[str] = Field(description="Next deadline we must meet, ISO 8601 in UTC, null if not stated")
     online: bool = Field(description="True only if the stage we would enter can be completed fully online")
@@ -71,23 +83,37 @@ class Brief(BaseModel):
     fit_reason: str
 
 
+def full_text(page) -> str:
+    """Page text with 'Read more' sections opened: that is where fees and eligibility tend to hide."""
+    before = page.url
+    text = browser.page_text(page)
+    if page.evaluate(EXPAND):
+        page.wait_for_timeout(1200)
+        if page.url != before:
+            return text
+        opened = browser.page_text(page)
+        text = opened if text[:200] in opened else f"{text}\n\n[opened section]\n{opened}"
+    return text
+
+
 def read_pages(ctx, url: str) -> str:
     page = ctx.new_page()
     try:
         browser.goto(page, url)
         links = page.eval_on_selector_all("a[href]", "els => els.map(a => [a.innerText.trim(), a.href])")
-        host = urlsplit(page.url).hostname
+        host, own = urlsplit(page.url).hostname, urlsplit(page.url).path.rstrip("/")
+        shared = (host or "").removeprefix("www.") in SHARED_HOSTS
         todo = [urljoin(page.url, "/rules")] if (host or "").endswith(".devpost.com") else []
         for text, href in links:
             clean = href.split("#")[0]
             if (urlsplit(href).hostname == host and LINK_WORDS.search(text + " " + urlsplit(href).path)
-                    and clean not in todo and clean != page.url.split("#")[0]):
+                    and (not shared or urlsplit(href).path.startswith(own + "/")) and clean not in todo and clean != page.url.split("#")[0]):
                 todo.append(clean)
-        chunks = [f"## {page.url}\n{browser.page_text(page)}"]
+        chunks = [f"## {page.url}\n{full_text(page)}"]
         for link in todo[:7]:
             try:
                 browser.goto(page, link)
-                chunks.append(f"## {page.url}\n{browser.page_text(page)}")
+                chunks.append(f"## {page.url}\n{full_text(page)}")
             except browser.PWError:
                 continue
     finally:
@@ -121,7 +147,7 @@ def deadline(brief: dict) -> datetime | None:
     return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
-def decide(b: Brief, cfg: dict, now: datetime) -> tuple[str, str]:
+def decide(b: Brief, cfg: dict, now: datetime, registered: bool = False) -> tuple[str, str]:
     """Returns (state, reason)."""
     s = cfg["settings"]
     team = 1 + len([m for m in re.split(r"[\n;]", cfg["profile"]["team_members"]) if m.strip()])
@@ -142,17 +168,19 @@ def decide(b: Brief, cfg: dict, now: datetime) -> tuple[str, str]:
     for hit, why in rules:
         if hit:
             return "skipped", why
-    if not b.accepts_entries_now:
-        return "waiting", f"Entries open {b.opens_on or 'later'}"
+    if not b.accepts_entries_now and (registered or not b.can_register_now):
+        return "waiting", f"{'Registered. ' if registered else ''}Entries open {b.opens_on or 'later'}"
     if b.eligible == "unsure":
         return "needs_you", f"Eligibility unclear: {b.eligibility_reason}"
+    if not b.accepts_entries_now:
+        return "queued", f"Registering now; entries open {b.opens_on or 'later'}"
     return "queued", b.fit_reason
 
 
 def process(llm: LLM, ctx, hack: dict, cfg: dict, facts: str) -> None:
     now = datetime.now(timezone.utc)
     brief = read(llm, ctx, hack, facts, now)
-    state, reason = decide(brief, cfg, now)
+    state, reason = decide(brief, cfg, now, db.kv_get(f"registered:{hack['id']}") == "1")
     nxt = 0.0
     if state == "waiting":
         try:

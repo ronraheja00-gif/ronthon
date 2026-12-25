@@ -93,6 +93,49 @@ def test_hard_rules_skip(cfg, change, word):
     assert state == "skipped" and word in why
 
 
+def test_registers_before_the_round_opens(cfg):
+    later = {**ANSWERS["Brief"], "accepts_entries_now": False, "opens_on": "2027-01-25"}
+    now = datetime.now(timezone.utc)
+    assert reader.decide(reader.Brief(**later), cfg, now)[0] == "queued"
+    assert reader.decide(reader.Brief(**later), cfg, now, registered=True)[0] == "waiting"
+    assert reader.decide(reader.Brief(**{**later, "can_register_now": False}), cfg, now)[0] == "waiting"
+
+
+def test_each_run_starts_with_empty_storage(cfg, tmp_path):
+    app = tmp_path / "index.html"
+    app.write_text("<!doctype html><p id=n></p><script>localStorage.n=+(localStorage.n||0)+1;n.textContent=localStorage.n</script>")
+    demo = video.Demo(steps=[video.Step(narration="", action="none", selector="", value="")])
+    with browser.sandbox() as ctx:
+        first = video.rehearse(ctx, app, demo, tmp_path)[1][0].read_bytes()
+        assert video.rehearse(ctx, app, demo, tmp_path)[1][0].read_bytes() == first
+
+
+def test_slides_show_the_screenshot_they_name(tmp_path):
+    s = dict(heading="H", body="", items=[], narration="")
+    shots = [tmp_path / "a.png", tmp_path / "b.png"]
+    slides = [deck.Slide(kind="screenshot", shot=2, **s), deck.Slide(kind="points", shot=0, **s), deck.Slide(kind="screenshot", shot=9, **s)]
+    assert deck._shots(slides, shots) == [shots[1], None, shots[0]]
+
+
+def test_controls_carry_their_question(cfg):
+    with browser.sandbox() as ctx:
+        p = ctx.new_page()
+        p.set_content("""<form><div>Are you a student? *<br><label><input type=radio name=s> Yes</label><label><input type=radio name=s> No</label></div>
+            <label>Team size <select><option>One</option><option>Two</option></select></label></form>""")
+        yes, no, size = p.evaluate(submit.SNAPSHOT)
+        assert yes["label"] == "Yes" and "Are you a student?" in no["question"]
+        assert size["label"] == "Team size" and size["options"] == ["One", "Two"]
+
+
+def test_hidden_sections_are_read(cfg):
+    page_html = """<body><p id=t>Fee: ask...</p><span onclick="t.textContent='Fee: 500 rupees per team'"> Read More <i></i></span>
+    <a href="https://example.com/x">Read more</a></body>"""
+    with browser.sandbox() as ctx:
+        p = ctx.new_page()
+        p.set_content(page_html)
+        assert "500 rupees" in reader.full_text(p)
+
+
 def test_unclear_send_is_never_repeated(cfg):
     add("https://example.com/", state="submitting")
     runner.fail(db.get("devpost:1"), RuntimeError("crash"))
@@ -154,10 +197,10 @@ def test_blocked_addresses(cfg, monkeypatch):
     for u in ("file:///etc/passwd", "http://localhost/", "http://192.168.1.1/", "https://mail.google.com/x", "https://www.paypal.com/", "javascript:1"):
         assert browser.is_blocked(u), u
     assert not browser.is_blocked("https://unstop.com/")
-    assert browser.is_blocked("https://x.devpost.com/") and browser.is_blocked("https://studio.youtube.com/")  # off by default
-    cfg["settings"].update(use_devpost=True, use_youtube=True)
+    assert not browser.is_blocked("https://x.devpost.com/") and not browser.is_blocked("https://studio.youtube.com/")
+    cfg["settings"].update(use_devpost=False, use_youtube=False)
     config.save(cfg)
-    assert not browser.is_blocked("https://x.devpost.com/")
+    assert browser.is_blocked("https://x.devpost.com/") and browser.is_blocked("https://studio.youtube.com/")
 
 
 def test_sensitive_words_do_not_catch_normal_fields():

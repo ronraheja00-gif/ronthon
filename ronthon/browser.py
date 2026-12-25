@@ -113,10 +113,22 @@ def sandbox(scale: float = 1.0):
         b = p.chromium.launch(executable_path=chrome_path(), headless=True)
         ctx = b.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=scale, offline=True)
         ctx.set_default_timeout(5000)
+        ctx.scale = scale
         try:
             yield ctx
         finally:
             b.close()
+
+
+@contextmanager
+def clean_page(ctx):
+    """A page with empty storage, so nothing saved by an earlier run of a prototype shows up in this one."""
+    fresh = ctx.browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=ctx.scale, offline=True)
+    fresh.set_default_timeout(5000)
+    try:
+        yield fresh.new_page()
+    finally:
+        fresh.close()
 
 
 def goto(page, url: str) -> None:

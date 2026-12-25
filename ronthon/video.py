@@ -14,7 +14,7 @@ import imageio_ffmpeg
 from playwright.sync_api import Error as PWError
 from pydantic import BaseModel, Field
 
-from . import config
+from . import browser, config
 
 FPS = 30
 
@@ -113,55 +113,53 @@ def do(page, s: Step, slow: bool = False) -> None:
 def rehearse(ctx, app: Path, demo: Demo, shots: Path) -> tuple[list[str], list[Path]]:
     """Runs the demo once at full speed. Returns problems found and a screenshot after each step."""
     problems, images = [], []
-    page = ctx.new_page()
-    page.on("pageerror", lambda e: problems.append(f"JavaScript error: {e}"))
-    page.on("console", lambda m: problems.append(f"Console error: {m.text}") if m.type == "error" else None)
-    page.goto(app.resolve().as_uri())
-    for i, s in enumerate(demo.steps):
-        try:
-            do(page, s)
-        except PWError as e:
-            problems.append(f"Demo step {i + 1} ({s.action} {s.selector}): {str(e).splitlines()[0]}")
-        page.wait_for_timeout(500)
-        f = shots / f"shot-{i + 1:02d}.png"
-        page.screenshot(path=str(f))
-        images.append(f)
-    if page.evaluate("document.documentElement.scrollWidth > innerWidth + 2"):
-        problems.append("The page scrolls sideways at 1280px width")
-    page.close()
+    with browser.clean_page(ctx) as page:
+        page.on("pageerror", lambda e: problems.append(f"JavaScript error: {e}"))
+        page.on("console", lambda m: problems.append(f"Console error: {m.text}") if m.type == "error" else None)
+        page.goto(app.resolve().as_uri())
+        for i, s in enumerate(demo.steps):
+            try:
+                do(page, s)
+            except PWError as e:
+                problems.append(f"Demo step {i + 1} ({s.action} {s.selector}): {str(e).splitlines()[0]}")
+            page.wait_for_timeout(500)
+            f = shots / f"shot-{i + 1:02d}.png"
+            page.screenshot(path=str(f))
+            images.append(f)
+        if page.evaluate("document.documentElement.scrollWidth > innerWidth + 2"):
+            problems.append("The page scrolls sideways at 1280px width")
     return problems, images
 
 
 def record(ctx, app: Path, demo: Demo, durations: list[float], folder: Path) -> tuple[list[tuple[Path, float]], list[float]]:
     """Real-time recording. Returns frames with timestamps, and when each step's narration starts."""
     folder.mkdir(parents=True, exist_ok=True)
-    page = ctx.new_page()
-    page.goto(app.resolve().as_uri())
-    page.evaluate(CURSOR)
-    page.wait_for_timeout(300)
-    cdp = ctx.new_cdp_session(page)
-    frames: list[tuple[Path, float]] = []
+    with browser.clean_page(ctx) as page:
+        page.goto(app.resolve().as_uri())
+        page.evaluate(CURSOR)
+        page.wait_for_timeout(300)
+        cdp = page.context.new_cdp_session(page)
+        frames: list[tuple[Path, float]] = []
 
-    def on_frame(ev):
-        f = folder / f"f{len(frames):05d}.jpg"
-        f.write_bytes(base64.b64decode(ev["data"]))
-        frames.append((f, time.monotonic()))
-        cdp.send("Page.screencastFrameAck", {"sessionId": ev["sessionId"]})
+        def on_frame(ev):
+            f = folder / f"f{len(frames):05d}.jpg"
+            f.write_bytes(base64.b64decode(ev["data"]))
+            frames.append((f, time.monotonic()))
+            cdp.send("Page.screencastFrameAck", {"sessionId": ev["sessionId"]})
 
-    cdp.on("Page.screencastFrame", on_frame)
-    first = folder / "f-first.jpg"
-    page.screenshot(path=str(first), type="jpeg", quality=92)
-    t0 = time.monotonic()
-    cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92, "maxWidth": 1920, "maxHeight": 1080})
-    starts = []
-    for s, secs in zip(demo.steps, durations):
-        begin = time.monotonic()
-        starts.append(begin - t0)
-        do(page, s, slow=True)
-        page.wait_for_timeout(max(300, (secs + 0.35 - (time.monotonic() - begin)) * 1000))
-    end = time.monotonic() - t0
-    cdp.send("Page.stopScreencast")
-    page.close()
+        cdp.on("Page.screencastFrame", on_frame)
+        first = folder / "f-first.jpg"
+        page.screenshot(path=str(first), type="jpeg", quality=92)
+        t0 = time.monotonic()
+        cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92, "maxWidth": 1920, "maxHeight": 1080})
+        starts = []
+        for s, secs in zip(demo.steps, durations):
+            begin = time.monotonic()
+            starts.append(begin - t0)
+            do(page, s, slow=True)
+            page.wait_for_timeout(max(300, (secs + 0.35 - (time.monotonic() - begin)) * 1000))
+        end = time.monotonic() - t0
+        cdp.send("Page.stopScreencast")
     timed = [(first, 0.0)] + [(f, max(0.0, t - t0)) for f, t in frames]
     out = [(f, (timed[i + 1][1] if i + 1 < len(timed) else end) - t) for i, (f, t) in enumerate(timed)]
     return [(f, d) for f, d in out if d > 0], starts

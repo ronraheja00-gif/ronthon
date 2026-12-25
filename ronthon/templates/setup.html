@@ -11,7 +11,7 @@
 {% if missing %}<div class="bar"><div class="grow" style="padding:6px 14px"><span class="warn">Still needed:</span> {{ missing|join(', ') }}</div></div>{% endif %}
 
 <section class="card"><header><h2>1. Sign in once on each site</h2></header>
-  <p class="dim">Each button opens a separate Chrome window. Sign in, then close the window. The agent never sees your passwords. Devpost and YouTube are only used if you switch them on in step 4.</p><br>
+  <p class="dim">Each button opens a separate Chrome window. Sign in, then close the window. The agent never sees your passwords. You can switch Devpost and YouTube off in step 4.</p><br>
   <div class="row">{% for s, name in sites.items() %}<form class="in" method="post" action="{{ url_for('login', site=s) }}"><button>{{ name }}{% if opened[s] %} · opened {{ opened[s]|when }}{% endif %}</button></form>{% endfor %}</div></section>
 
 <form method="post" class="stack">
@@ -43,7 +43,7 @@
   {{ field('settings', 'min_score', 'Minimum fit score (0-100)', type='number') }}
   {{ field('settings', 'min_hours_left', 'Skip events with fewer hours left', type='number') }}
   {{ field('settings', 'discover_every_hours', 'Search every (hours)', type='number') }}{{ field('settings', 'inbox_every_minutes', 'Check mail every (minutes)', type='number') }}
-  {{ check('settings', 'use_devpost', 'Also use Devpost. Its terms forbid automated software on the site, so your account could be closed') }}
+  {{ check('settings', 'use_devpost', 'Use Devpost. Its terms forbid automated software on the site, so your account could be closed') }}
   {{ check('settings', 'use_youtube', 'Upload demo videos to my YouTube by itself. YouTube restricts automated use, so your channel could be affected. When off, videos are hosted on your GitHub page') }}
   {{ check('settings', 'show_browser', 'Show the browser window while the agent works (sites work more reliably this way)') }}
   {{ check('settings', 'auto_submit', 'Submit without asking me. Untick to approve each entry before it is sent') }}

@@ -11,11 +11,11 @@ BROKEN = APP.replace("t+=v", "t+=missing")
 
 
 def slide(kind, heading, items=()):
-    return {"kind": kind, "heading": heading, "body": "A short line of body text.", "items": list(items), "narration": f"{heading}."}
+    return {"kind": kind, "heading": heading, "body": "A short line of body text.", "items": list(items), "shot": 1 if kind == "screenshot" else 0, "narration": f"{heading}."}
 
 
 ANSWERS = {
-    "Brief": dict(summary="Build a small browser tool", themes=["tools"], problem_statements=[], accepts_entries_now=True, opens_on=None,
+    "Brief": dict(summary="Build a small browser tool", themes=["tools"], problem_statements=[], can_register_now=True, accepts_entries_now=True, opens_on=None,
                   deadline_utc="2099-01-01T00:00:00Z", online=True, entry_fee=False, invite_only=False, eligible="yes",
                   eligibility_reason="Open to all", min_team_size=1, ai_policy="allowed_with_disclosure", automation_banned=False,
                   takes_exclusive_rights=False, mandatory_tech=[], static_app_ok=True, static_app_reason="Browser tool",

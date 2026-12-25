@@ -78,7 +78,9 @@ def enter_one(cfg: dict, llm: LLM, h: dict) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     db.update(hid, workdir=str(folder))
     show, links, pack = cfg["settings"]["show_browser"], h["links"] or {}, None
-    if brief["needs_prototype"] or brief["needs_deck"] or brief["needs_video"] or brief["needs_repo"]:
+    if not brief["accepts_entries_now"]:
+        pass  # registration only; the work is built when its round opens
+    elif brief["needs_prototype"] or brief["needs_deck"] or brief["needs_video"] or brief["needs_repo"]:
         if (folder / "pack.json").exists():
             pack = json.loads((folder / "pack.json").read_text("utf-8"))
         else:

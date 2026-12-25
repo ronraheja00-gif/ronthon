@@ -16,9 +16,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 @pytest.fixture()
 def cfg():
     from ronthon import config, db
-    f = config.path("ronthon.db")
-    if f.exists():
-        f.unlink()
+    for name in ("ronthon.db", "config.json"):
+        config.path(name).unlink(missing_ok=True)
     db.init()
     c = config.load()
     c["profile"].update(full_name="Test Person", email="t@example.com", phone="+10000000000", city="Pune",

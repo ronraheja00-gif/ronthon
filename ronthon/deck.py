@@ -23,6 +23,8 @@ class Slide(BaseModel):
     heading: str = Field(description="A full claim, at most 9 words")
     body: str = Field(description="At most 28 words; empty string if not needed")
     items: list[str] = Field(description="points: 3-4 items; flow: 3-5 steps; each at most 11 words. Otherwise empty")
+    shot: int = Field(description="Number of the screenshot this slide shows, or 0 for none. The slide's words must match what "
+                                  "that screenshot shows. Required for screenshot; suits title and points too")
     narration: str = Field(description="What the voice-over says while this slide is shown")
 
 
@@ -42,37 +44,47 @@ def layout(s: Slide, name: str, tagline: str, shot: Path | None) -> tuple[bool, 
     def text(x, y, w, h, t, size, color="ink", bold=False, anchor="top"):
         return {"t": "text", "x": x, "y": y, "w": w, "h": h, "text": t, "size": size, "color": color, "bold": bold, "anchor": anchor}
 
+    def image(x, y, w):
+        return {"t": "image", "x": x, "y": y, "w": w, "h": w * 9 / 16, "path": shot}
+
     if s.kind == "title":
-        return True, [text(90, 210, 1100, 130, name, 66, "white", True, "bottom"),
-                      text(90, 360, 1000, 120, s.body or tagline, 28, "white")]
+        if shot:
+            return True, [text(70, 150, 480, 220, name, 64, "white", True, "bottom"),
+                          text(70, 392, 470, 200, s.body or tagline, 28, "white"), image(580, 183, 630)]
+        return True, [text(90, 180, 1100, 170, name, 84, "white", True, "bottom"),
+                      text(90, 374, 1000, 150, s.body or tagline, 32, "white")]
     if s.kind == "closing":
-        return True, [text(90, 200, 1100, 160, s.heading, 50, "white", True, "bottom"),
-                      text(90, 385, 1000, 160, s.body, 26, "white")]
+        return True, [text(90, 140, 1100, 260, s.heading, 72, "white", True, "bottom"),
+                      text(90, 424, 1000, 180, s.body, 30, "white")]
     if s.kind == "statement":
-        return False, [text(90, 150, 1100, 250, s.heading, 54, "ink", True, "bottom"),
-                       text(90, 430, 940, 170, s.body, 27, "muted")]
-    boxes = [text(90, 56, 1100, 100, s.heading, 38, "ink", True, "middle")]
+        return False, [text(90, 110, 1100, 300, s.heading, 76, "ink", True, "bottom"),
+                       text(90, 434, 940, 190, s.body, 32, "muted")]
     if s.kind == "screenshot" and shot:
-        boxes.append({"t": "image", "x": 90, "y": 172, "w": 800, "h": 450, "path": shot})
-        boxes.append(text(925, 172, 270, 450, s.body, 23, "muted", anchor="middle"))
-    elif s.kind == "flow" and s.items:
+        return False, [text(60, 110, 330, 240, s.heading, 36, "ink", True, "bottom"),
+                       text(60, 370, 320, 240, s.body, 24, "muted"), image(420, 126, 832)]
+    boxes = [text(90, 56, 1100, 110, s.heading, 46, "ink", True, "middle")]
+    if s.kind == "flow" and s.items:
         n = len(s.items[:5])
         gap = 18
         w = (1100 - gap * (n - 1)) / n
         for i, item in enumerate(s.items[:5]):
             x = 90 + i * (w + gap)
-            boxes.append({"t": "panel", "x": x, "y": 235, "w": w, "h": 220, "color": "accent"})
-            boxes.append(text(x + 18, 250, w - 36, 190, item, 21 if n > 4 else 24, "white", True, "middle"))
-        boxes.append(text(90, 490, 1100, 110, s.body, 24, "muted"))
+            boxes.append({"t": "panel", "x": x, "y": 210, "w": w, "h": 300, "color": "accent"})
+            boxes.append(text(x + 22, 230, w - 44, 70, str(i + 1), 52, "white", True, "middle"))
+            boxes.append(text(x + 22, 312, w - 44, 180, item, 23 if n > 4 else 28, "white", True))
+        boxes.append(text(90, 540, 1100, 110, s.body, 26, "muted"))
     else:
         if s.body:
-            boxes.append(text(90, 160, 1100, 70, s.body, 24, "muted"))
-        top = 250 if s.body else 190
-        step = min(105, (650 - top) / max(1, len(s.items)))
+            boxes.append(text(90, 170, 1100, 70, s.body, 26, "muted"))
+        top = 255 if s.body else 195
+        step = min(125, (660 - top) / max(1, len(s.items[:5])))
+        wide = 450 if shot else 1060
         for i, item in enumerate(s.items[:5]):
             y = top + i * step
             boxes.append({"t": "panel", "x": 90, "y": y + 10, "w": 8, "h": step - 34, "color": "accent"})
-            boxes.append(text(122, y, 1060, step - 14, item, 28, "ink", anchor="middle"))
+            boxes.append(text(122, y, wide, step - 14, item, 28 if shot else 34, "ink", anchor="middle"))
+        if shot:
+            boxes.append(image(610, top + 10, 610))
     return False, boxes
 
 
@@ -129,17 +141,15 @@ def to_html(slides: list[Slide], name: str, tagline: str, accent: str, shots: li
                              f'<span>{html.escape(b["text"])}</span></div>')
         pages.append(f'<section style="background:#{accent if dark else PAPER}">{"".join(parts)}</section>')
     return ("<!doctype html><meta charset=utf-8><style>@page{size:1280px 720px;margin:0}*{box-sizing:border-box}"
-            "body{margin:0;font-family:Calibri,Carlito,'Segoe UI',Helvetica,Arial,sans-serif;line-height:1.2;"
+            "body{margin:0;font-family:Calibri,Carlito,'Segoe UI',Helvetica,Arial,sans-serif;line-height:1.2;text-wrap:balance;"
             "-webkit-print-color-adjust:exact}section{position:relative;width:1280px;height:720px;overflow:hidden;"
             "break-after:page}section>*{position:absolute}</style>" + "".join(pages))
 
 
 def _shots(slides: list[Slide], shots: list[Path]) -> list[Path | None]:
-    """Hands screenshots out in order to the slides that show one."""
-    pool, out = list(shots), []
-    for s in slides:
-        out.append((pool.pop(0) if len(pool) > 1 else pool[0]) if s.kind == "screenshot" and pool else None)
-    return out
+    """The screenshot each slide asked for. A screenshot slide always gets one."""
+    return [shots[s.shot - 1] if 1 <= s.shot <= len(shots) else shots[0] if s.kind == "screenshot" and shots else None
+            for s in slides]
 
 
 def render(ctx, slides, name, tagline, accent, shots, folder: Path) -> tuple[Path, Path, list[Path]]:

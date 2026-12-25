@@ -26,7 +26,7 @@ SNAPSHOT = r"""() => {
     const by = e.getAttribute('aria-labelledby');
     if (by) by.split(/\s+/).forEach(i => { const n = root.getElementById && root.getElementById(i); if (n) bits.push(n.innerText); });
     if (e.getAttribute('aria-label')) bits.push(e.getAttribute('aria-label'));
-    if (e.labels) [...e.labels].forEach(l => bits.push(l.innerText));
+    if (e.labels) [...e.labels].forEach(l => { const c = l.cloneNode(true); c.querySelectorAll('select,textarea').forEach(x => x.remove()); bits.push(c.textContent); });
     if (!bits.length && /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)) {
       const box = e.closest('fieldset,[role=listitem],[role=group],.form-group,.field,li,p,div');
       if (box) bits.push(box.innerText.slice(0, 160));
@@ -35,6 +35,14 @@ SNAPSHOT = r"""() => {
     if (!/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)) bits.push(e.innerText || e.title || '');
     if (/^(submit|button)$/.test(e.type) && e.tagName === 'INPUT') bits.push(e.value);
     return clean(bits.join(' | ')) || clean(e.name || e.id);
+  };
+  const group = e => {  // the question a radio button answers
+    const box = e.closest('fieldset,[role=radiogroup]'), legend = box && box.querySelector('legend');
+    if (legend) return clean(legend.innerText);
+    if (box && box.getAttribute('aria-label')) return clean(box.getAttribute('aria-label'));
+    let b = e.parentElement;
+    while (b && [...b.querySelectorAll('input[type=radio],[role=radio]')].length < 2) b = b.parentElement;
+    return b && b.tagName !== 'FORM' && b.tagName !== 'BODY' ? clean(b.innerText) : '';
   };
   let n = window.__rn || 0;
   const walk = root => {
@@ -48,6 +56,7 @@ SNAPSHOT = r"""() => {
       const d = {ref: e.dataset.rid, kind: e.getAttribute('role') || (e.tagName === 'INPUT' ? 'input:' + (type || 'text') : e.tagName.toLowerCase()), label: label(e)};
       if ('value' in e && !/^(button|submit|checkbox|radio|password)$/.test(type) && e.tagName !== 'BUTTON' && e.value) d.value = clean(e.value);
       if (/^(checkbox|radio)$/.test(type)) d.checked = e.checked;
+      if (type === 'radio' || e.getAttribute('role') === 'radio') { const g = group(e); if (g) d.question = g; }
       if (e.getAttribute('aria-checked')) d.checked = e.getAttribute('aria-checked') === 'true';
       if (e.required || e.getAttribute('aria-required') === 'true') d.required = true;
       if (e.disabled) d.disabled = true;
@@ -242,7 +251,10 @@ class Agent:
             el.set_checked(on, force=True)
         elif c.get("checked") != on:
             el.click()
-        self._note(c["label"], "ticked" if on else "not ticked")
+        if c.get("question"):
+            self._note(c["question"], c["label"] if on else "")
+        else:
+            self._note(c["label"], "ticked" if on else "not ticked")
         return self.view()
 
     def t_upload(self, ref, file):
@@ -340,6 +352,10 @@ def enter(llm: LLM, ctx, hack: dict, facts: str, pack: dict | None, links: dict,
                   assets=files, auto_submit=auto_submit, shots=folder / "proof", hid=hack["id"], before_final=mark,
                   statuses=["submitted", "registered_waiting", "login_needed", "captcha", "missing_info", "not_possible"])
     b = hack["brief"]
+    if not b["accepts_entries_now"]:
+        return agent.go(f"Register for '{hack['title']}' at {b['entry_url'] or hack['url']}. Only register: the work is handed in from "
+                        f"{b['opens_on'] or 'a later date'}. If this account is already registered, or once it is, finish with "
+                        "registered_waiting and evidence.")
     return agent.go(
         f"Enter the hackathon '{hack['title']}'. Start at {b['entry_url'] or hack['url']} (event page: {hack['url']}).\n"
         f"What it wants: {b['summary']}\nOther deliverables: {b['other_deliverables']}\n\n"
@@ -359,8 +375,9 @@ def apply(hack: dict, o: Outcome) -> str:
         db.update(hid, submitted_at=now)
     elif o.status == "registered_waiting":
         state, reason = "waiting", "Registered. The next step opens later."
+        db.kv_set(f"registered:{hid}", "1")
         try:
-            nxt = datetime.fromisoformat(o.next_date).replace(tzinfo=timezone.utc).timestamp()
+            nxt = datetime.fromisoformat(o.next_date or (hack["brief"] or {}).get("opens_on") or "").replace(tzinfo=timezone.utc).timestamp()
         except ValueError:
             nxt = (datetime.now(timezone.utc) + timedelta(days=2)).timestamp()
         nxt = max(nxt, now + 6 * 3600)
