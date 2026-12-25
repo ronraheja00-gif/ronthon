@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% block title %}{{ h.title }}{% endblock %}
+{% macro act(what, label, cls='') %}<form class="in" method="post" action="{{ url_for('entry_do', hid=h.id) }}"><button class="{{ cls }}" name="what" value="{{ what }}">{{ label }}</button></form>{% endmacro %}
+{% block body %}
+<div class="head"><h1>{{ h.title }}</h1><div class="row"><span class="tag {{ h.state }}">{{ labels[h.state] }}</span>
+  <a class="btn" href="{{ h.url }}" target="_blank" rel="noreferrer noopener">Event page</a>
+  {% if h.state == 'ready' %}{{ act('approve', 'Approve and submit', 'go') }}{% endif %}
+  {% if h.state == 'needs_you' %}{{ act('sent', 'It was already sent') }}{% endif %}
+  {% if h.state in ('needs_you', 'failed', 'skipped') %}{{ act('retry', 'Try again', 'go') }}{% endif %}
+  {% if h.state in ('queued', 'waiting', 'needs_you', 'ready', 'found') %}{{ act('skip', 'Skip this one') }}{% endif %}
+</div></div>
+{% if h.reason %}<div class="bar"><div class="grow" style="padding:6px 14px">{{ h.reason }}</div></div>{% endif %}
+<div class="two">
+  <div class="stack">
+    {% if files %}<section class="card"><header><h2>What was made</h2></header>
+      {% if 'demo.mp4' in files %}<video controls preload="metadata" src="{{ url_for('file', hid=h.id, name='demo.mp4') }}"></video>{% endif %}
+      <div class="row" style="margin-top:14px">{% for f, l in (('index.html', 'Open prototype'), ('deck.pdf', 'Deck (PDF)'), ('deck.pptx', 'Deck (PowerPoint)')) if f in files %}
+        <a class="btn" target="_blank" href="{{ url_for('file', hid=h.id, name=f) }}">{{ l }}</a>{% endfor %}</div></section>{% endif %}
+    {% if h.filled %}<section class="card"><header><h2>What was filled in</h2></header>
+      <dl class="facts">{% for f in h.filled %}<dt>{{ f.field|truncate(70) }}</dt><dd>{{ f.value }}</dd>{% endfor %}</dl></section>{% endif %}
+    {% if proof %}<section class="card stack"><h2>Proof</h2>{% for p in proof %}<a href="{{ url_for('file', hid=h.id, name='proof/' ~ p) }}" target="_blank"><img class="shot" loading="lazy" alt="Page screenshot: {{ p }}" src="{{ url_for('file', hid=h.id, name='proof/' ~ p) }}"></a>{% endfor %}</section>{% endif %}
+    {% if b %}<section class="card"><header><h2>What the event wants</h2></header><p>{{ b.summary }}</p><br>
+      <dl class="facts"><dt>Deadline</dt><dd>{{ due|when }}</dd><dt>Eligibility</dt><dd>{{ b.eligibility_reason }}</dd>
+      <dt>AI rules</dt><dd>{{ b.ai_policy.replace('_', ' ')|capitalize }}</dd><dt>Judged on</dt><dd>{{ b.judging_criteria|join('; ') or '-' }}</dd>
+      <dt>Fit</dt><dd>{{ b.fit_score }}/100. {{ b.fit_reason }}</dd></dl></section>{% endif %}
+    {% if not b and not files %}<section class="card"><p class="dim">The agent has not read this event's rules yet.</p></section>{% endif %}
+  </div>
+  <div class="stack">
+    {% if h.links %}<section class="card"><header><h2>Links</h2></header><dl class="facts">{% for k, v in h.links.items() %}<dt>{{ k.replace('_', ' ')|capitalize }}</dt><dd>{% if v.startswith('http') %}<a class="link" target="_blank" rel="noreferrer noopener" href="{{ v }}">{{ v }}</a>{% else %}{{ v }}{% endif %}</dd>{% endfor %}</dl></section>{% endif %}
+    <section class="card"><header><h2>History</h2></header><ol class="line">{% for e in events %}<li class="{{ 'warn-i' if e.level == 'warn' }}">{{ e.text }}<small>{{ e.ts|when }}</small></li>{% else %}<li>Found on {{ h.source|capitalize }}<small>{{ h.created|when }}</small></li>{% endfor %}</ol></section>
+  </div>
+</div>
+{% endblock %}

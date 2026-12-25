@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+{% block body %}
+<div class="head">
+  <h1>Hackathon<br>Entries List</h1>
+  <div class="stats">
+    <div class="stat"><span class="icon"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
+      <div>Hackathons found<br><strong>{{ found }}</strong>{% if found_week %}<span class="up">+{{ found_week }} this week</span>{% endif %}</div></div>
+    <div class="stat"><span class="icon"><svg viewBox="0 0 24 24"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/></svg></span>
+      <div>Entries submitted<br><strong>{{ entered }}</strong>{% if entered_week %}<span class="up">+{{ entered_week }} this week</span>{% endif %}</div></div>
+    <div class="stat"><span class="icon"><svg viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 20h8"/></svg></span>
+      <div>Selected<br><strong>{{ selected }}</strong></div></div>
+  </div>
+</div>
+
+<div class="bar">
+  <span class="round"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
+  <div class="grow">{{ agent }}<small>${{ '%.2f'|format(spent) }} of ${{ '%.0f'|format(cfg.settings.daily_budget_usd) }} Claude budget used in the last 24 hours</small></div>
+  {% if missing %}<a class="warn" href="{{ url_for('setup') }}">Setup needs {{ missing|length }} more {{ 'thing' if missing|length == 1 else 'things' }}</a>
+  {% elif needs %}<a class="warn" href="{{ url_for('needs_you') }}">{{ needs }} {{ 'entry needs' if needs == 1 else 'entries need' }} you</a>{% endif %}
+  <form class="in" method="post" action="{{ url_for('pause') }}"><button>{{ 'Resume agent' if cfg.settings.paused else 'Pause agent' }}</button></form>
+  <form class="in" method="post" action="{{ url_for('run_now') }}"><button class="go">Search now</button></form>
+</div>
+
+<div class="grid">
+  <section class="card wide">
+    <header><h2>Agent activity</h2>
+      <div class="pills">{% for m in ('week', 'quarter') %}<a class="{{ 'on' if heat.mode == m }}" href="{{ url_for('home', heat=m, show=flt) }}">{{ m }}</a>{% endfor %}</div></header>
+    <div class="nums"><div><strong>{{ heat.min }}</strong><span class="dim">Quietest day</span></div>
+      <div><strong>{{ heat.avg }}</strong><span class="dim">Actions per day</span></div>
+      <div><strong>{{ heat.max }}</strong><span class="dim">Busiest day</span></div></div>
+    <div class="heat" style="--n:{{ heat.cols|length }}">
+      {% for r in heat.rows %}<span>{{ r.day }}</span>{% for c in r.cells %}<i class="l{{ c.level }}" title="{{ c.n }} actions"></i>{% endfor %}{% endfor %}
+      <span></span>{% for c in heat.cols %}<span class="c">{{ c }}</span>{% endfor %}
+    </div>
+  </section>
+
+  <section class="card">
+    <header><h2>Latest entry</h2>{% if track %}<span class="tag {{ track.state }}">{{ labels[track.state] }}</span>{% endif %}</header>
+    {% if track %}
+      <a href="{{ url_for('entry', hid=track.id) }}"><b>{{ track.title }}</b></a>
+      <ol class="line">{% for e in track.steps %}<li>{{ e.text|truncate(110) }}<small>{{ e.ts|when }}</small></li>{% else %}<li>Found on {{ track.source|capitalize }}<small>{{ track.created|when }}</small></li>{% endfor %}</ol>
+    {% else %}<p class="dim">Nothing entered yet. The first entry appears here once the agent finds a good match.</p>{% endif %}
+  </section>
+
+  <div class="side">
+    <section class="card map" aria-label="Pipeline">
+      <svg viewBox="0 0 340 240" preserveAspectRatio="xMidYMid slice" role="img">
+        <g stroke="#343738" fill="none"><path d="M-10 60 90 20 180 70 360 30M-10 190 70 150 150 220 260 180 360 215M60-10 40 90 90 170 70 250M250-10 230 80 290 140 270 250"/></g>
+        <path d="M42 62 L112 92 L172 122 L236 152 L298 196" fill="none" stroke="#c5d14f" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M236 152 L298 196" stroke="#ee8262" stroke-width="3"/>
+        {% for x, y in ((42,62),(112,92),(172,122),(236,152),(298,196)) %}
+          <circle cx="{{ x }}" cy="{{ y }}" r="8" fill="{{ '#ee8262' if loop.last else '#c5d14f' }}" stroke="#262829" stroke-width="3"/>
+          <text class="n" x="{{ x }}" y="{{ y - 16 }}" text-anchor="middle">{{ stops[loop.index0][1] }}</text>
+          <text x="{{ x + (6 if loop.index == 4 else 0) }}" y="{{ y + 26 }}" text-anchor="{{ 'end' if loop.index == 4 else 'middle' }}">{{ stops[loop.index0][0] }}</text>
+        {% endfor %}
+      </svg>
+    </section>
+    <section class="card who"><span class="round"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg></span>
+      <div><span class="dim">Next deadline</span><br>{% if next_due %}<a href="{{ url_for('entry', hid=next_due[1].id) }}"><b>{{ next_due[1].title }}</b></a><br>{{ next_due[0]|when }}{% else %}<b>None right now</b>{% endif %}</div></section>
+  </div>
+</div>
+
+<section>
+  <div class="top"><div class="row"><h2>Entries</h2>
+    <div class="pills">{% for f in filters %}<a class="{{ 'on' if f == flt }}" href="{{ url_for('home', show=f, heat=heat.mode) }}">{{ f }}</a>{% endfor %}</div></div>
+    {% if total %}<div class="row"><span class="dim">{{ (page - 1) * per + 1 }}-{{ [page * per, total]|min }} of {{ total }}</span>
+      {% if page > 1 %}<a href="{{ url_for('home', show=flt, page=page - 1) }}" aria-label="Previous page">&larr;</a>{% endif %}
+      {% if page * per < total %}<a href="{{ url_for('home', show=flt, page=page + 1) }}" aria-label="Next page">&rarr;</a>{% endif %}</div>{% endif %}
+  </div>
+  {% if rows %}
+  <div class="scroll" style="margin-top:12px"><table>
+    <tr><th>Hackathon</th><th>Source</th><th>Prize</th><th>Deadline</th><th>Fit</th><th>Latest</th><th>Status</th></tr>
+    {% for h in rows %}<tr>
+      <td><a href="{{ url_for('entry', hid=h.id) }}">{{ h.title }}</a></td><td>{{ h.source|capitalize }}</td>
+      <td>{{ (h.listing.prize or '-')|truncate(40) }}</td><td>{{ h.due|when }}</td><td>{{ h.score or '-' }}</td>
+      <td class="why">{{ h.reason|truncate(110) }}</td><td><span class="tag {{ h.state }}">{{ labels[h.state] }}</span></td></tr>{% endfor %}
+  </table></div>
+  {% else %}<p class="empty">{% if missing %}Finish <a class="link" href="{{ url_for('setup') }}">setup</a> and the agent starts by itself.{% else %}Nothing here yet.{% endif %}</p>{% endif %}
+</section>
+{% endblock %}
+{% block script %}<script>
+setInterval(async () => {
+  if (document.hidden) return;
+  try {
+    const t = await (await fetch(location.href)).text();
+    const n = new DOMParser().parseFromString(t, 'text/html').getElementById('live');
+    if (n && !document.activeElement.closest('form')) document.getElementById('live').replaceWith(n);
+  } catch (e) {}
+}, 10000);
+</script>{% endblock %}

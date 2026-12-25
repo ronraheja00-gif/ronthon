@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Overview{% endblock %} · Ronthon</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+{% set here = request.endpoint %}
+<div class="shell" id="live">
+  <div class="top">
+    <a class="brand" href="{{ url_for('home') }}">Ronthon</a>
+    <nav class="nav">
+      <a href="{{ url_for('home') }}" class="{{ 'on' if here in ('home', 'entry') }}">Overview</a>
+      <a href="{{ url_for('needs_you') }}" class="{{ 'on' if here == 'needs_you' }}">Needs you{% if needs %} <b>{{ needs }}</b>{% endif %}</a>
+      <a href="{{ url_for('setup') }}" class="{{ 'on' if here == 'setup' }}">Setup</a>
+    </nav>
+    <a class="me" href="{{ url_for('setup') }}">
+      <span class="avatar">{{ (cfg.profile.full_name or '?')[0]|upper }}</span>
+      <span>{{ cfg.profile.full_name or 'Add your name' }}<small>{{ cfg.profile.occupation or 'Entrant' }}</small></span>
+    </a>
+  </div>
+  {% for m in get_flashed_messages() %}<div class="flash" role="status">{{ m }}</div>{% endfor %}
+  {% block body %}{% endblock %}
+</div>
+{% block script %}{% endblock %}
+</html>

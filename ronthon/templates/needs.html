@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block title %}Needs you{% endblock %}
+{% block body %}
+<h1>Needs You</h1>
+<p class="dim">You never get mail about these. Answer them when you like; the agent works on other hackathons meanwhile.</p>
+{% for q in questions %}<section class="card q"><form method="post" action="{{ url_for('answer') }}" class="stack"><input type="hidden" name="id" value="{{ q.id }}">
+  <label>{{ q.question }}<textarea name="answer" required></textarea></label><div><button class="go">Save answer</button></div></form></section>{% endfor %}
+{% for h in rows %}<section class="card row" style="justify-content:space-between"><div><b>{{ h.title }}</b><br><span class="dim">{{ h.reason }}</span></div>
+  <a class="btn" href="{{ url_for('entry', hid=h.id) }}">Open entry</a></section>{% endfor %}
+{% if not rows and not questions %}<p class="empty">Nothing needs you right now.</p>{% endif %}
+{% endblock %}

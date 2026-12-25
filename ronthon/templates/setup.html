@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+{% block title %}Setup{% endblock %}
+{% macro field(sec, key, label, hint='', type='text', wide=False) %}<label class="{{ 'wide' if wide }}">{{ label }}
+  {% if type == 'area' %}<textarea name="{{ sec }}.{{ key }}">{{ cfg[sec][key] }}</textarea>{% else %}<input type="{{ type }}" step="any" name="{{ sec }}.{{ key }}" value="{{ cfg[sec][key] }}">{% endif %}
+  {% if hint %}<small>{{ hint }}</small>{% endif %}</label>{% endmacro %}
+{% macro check(sec, key, label, wide=True) %}<label class="check {{ 'wide' if wide }}"><input type="checkbox" name="{{ sec }}.{{ key }}" {{ 'checked' if cfg[sec][key] }}><span>{{ label }}</span></label>{% endmacro %}
+{% macro secret(key, label, url, link, how) %}<label>{{ label }}<input type="password" autocomplete="off" name="secrets.{{ key }}" placeholder="{{ 'Saved. Leave empty to keep it' if has[key] else '' }}">
+  <small>{{ how }} <a class="link" target="_blank" rel="noreferrer" href="{{ url }}">{{ link }}</a></small></label>{% endmacro %}
+{% block body %}
+<h1>Setup</h1>
+{% if missing %}<div class="bar"><div class="grow" style="padding:6px 14px"><span class="warn">Still needed:</span> {{ missing|join(', ') }}</div></div>{% endif %}
+
+<section class="card"><header><h2>1. Sign in once on each site</h2></header>
+  <p class="dim">Each button opens a separate Chrome window. Sign in, then close the window. The agent never sees your passwords.</p><br>
+  <div class="row">{% for s, name in sites.items() %}<form class="in" method="post" action="{{ url_for('login', site=s) }}"><button>{{ name }}{% if opened[s] %} · opened {{ opened[s]|when }}{% endif %}</button></form>{% endfor %}</div></section>
+
+<form method="post" class="stack">
+<section class="card"><header><h2>2. About you</h2></header><p class="dim">The agent only ever states what is written here. The more you add, the fewer forms get stuck.</p><br>
+<div class="form">
+  {{ field('profile', 'full_name', 'Full name') }}{{ field('profile', 'email', 'Email', type='email') }}
+  {{ field('profile', 'phone', 'Phone', 'With country code') }}{{ field('profile', 'city', 'City') }}
+  {{ field('profile', 'state', 'State') }}{{ field('profile', 'country', 'Country') }}
+  {{ field('profile', 'occupation', 'What you do') }}{{ field('profile', 'organisation', 'College or company') }}
+  {{ field('profile', 'course_and_year', 'Course and graduation year', 'Only if you study') }}{{ field('profile', 'skills', 'Skills') }}
+  {{ field('profile', 'github_url', 'GitHub profile link') }}{{ field('profile', 'linkedin_url', 'LinkedIn link') }}
+  {{ field('profile', 'website_url', 'Website') }}{{ field('profile', 'team_name', 'Team name', 'Only if you use one') }}
+  {{ field('profile', 'interests', 'Topics you want', 'Leave empty for any topic') }}
+  {{ field('profile', 'team_members', 'Teammates', 'One per line: name, email. Only people who agreed to take part.', 'area') }}
+  {{ field('profile', 'bio', 'Short bio', type='area', wide=True) }}
+  {{ check('profile', 'age_18_plus', 'I am 18 or older', False) }}{{ check('profile', 'is_student', 'I am a student', False) }}
+</div></section>
+
+<section class="card"><header><h2>3. Keys</h2></header><p class="dim">Stored only on this computer.</p><br><div class="form">
+  {{ secret('anthropic_api_key', 'Claude API key', 'https://platform.claude.com/settings/keys', 'Create key', 'Billed separately from a Claude subscription.') }}
+  {{ secret('github_token', 'GitHub token', 'https://github.com/settings/tokens/new?scopes=public_repo&description=Ronthon', 'Create token', 'Needs only the public_repo box. Projects are published as public repositories.') }}
+  {{ field('secrets', 'gmail_address', 'Gmail address', 'The one you use on the hackathon sites', 'email') }}
+  {{ secret('gmail_app_password', 'Gmail app password', 'https://myaccount.google.com/apppasswords', 'Create app password', 'Needs 2-step verification. Used to spot results and mail you.') }}
+</div></section>
+
+<section class="card"><header><h2>4. Limits and permission</h2></header><div class="form">
+  {{ field('settings', 'max_submissions_per_week', 'Entries per week, at most', 'A few strong entries do better than many weak ones', 'number') }}
+  {{ field('settings', 'daily_budget_usd', 'Claude budget per 24 hours (USD)', 'The agent stops for the day when this is used up', 'number') }}
+  {{ field('settings', 'min_score', 'Minimum fit score (0-100)', type='number') }}
+  {{ field('settings', 'min_hours_left', 'Skip events with fewer hours left', type='number') }}
+  {{ field('settings', 'discover_every_hours', 'Search every (hours)', type='number') }}{{ field('settings', 'inbox_every_minutes', 'Check mail every (minutes)', type='number') }}
+  {{ check('settings', 'show_browser', 'Show the browser window while the agent works (sites work more reliably this way)') }}
+  {{ check('settings', 'auto_submit', 'Submit without asking me. Untick to approve each entry before it is sent') }}
+  {{ check('settings', 'authorised', 'I allow the agent to register for hackathons in my name, accept their rules for me, publish projects on my GitHub and YouTube, and submit entries. I know entries say that AI made them, and that I am responsible for what is sent.') }}
+</div></section>
+<button class="go save">Save setup</button>
+</form>
+{% endblock %}
