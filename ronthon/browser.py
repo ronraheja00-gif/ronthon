@@ -41,7 +41,9 @@ def is_blocked(url: str) -> bool:
     if os.environ.get("RONTHON_TEST") != "1" and (
             host in ("localhost", "") or host.replace(".", "").isdigit() or ":" in host or host.endswith((".local", ".internal"))):
         return True
-    return any(host == b or host.endswith("." + b) for b in BLOCKED_HOSTS)
+    s = config.load()["settings"]
+    off = [h for h, on in (("devpost.com", s["use_devpost"]), ("youtube.com", s["use_youtube"])) if not on]
+    return any(host == b or host.endswith("." + b) for b in (*BLOCKED_HOSTS, *off))
 
 
 def chrome_path() -> str | None:

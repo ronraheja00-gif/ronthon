@@ -104,7 +104,7 @@ def websearch(llm: LLM, interests: str, country: str, today: str) -> list[dict]:
     out = []
     for h in found.hackathons:
         parts = urlsplit(h.url)
-        if parts.scheme != "https" or not parts.hostname:
+        if parts.scheme != "https" or not parts.hostname or parts.hostname.endswith(("devpost.com", "unstop.com", "devfolio.co")):
             continue
         sid = hashlib.sha1((parts.hostname + parts.path.rstrip("/")).encode()).hexdigest()[:12]
         out.append(_item("web", sid, h.title, h.url, dates=h.dates, prize=h.prize, themes=h.themes, organiser=h.organiser))
@@ -116,7 +116,7 @@ def run(cfg: dict, llm: LLM, today: str) -> int:
     with httpx.Client(headers=HEADERS, timeout=30, follow_redirects=True) as http:
         sources = {"devpost": lambda: devpost(http), "unstop": lambda: unstop(http), "devfolio": lambda: devfolio(http),
                    "websearch": lambda: websearch(llm, p["interests"], p["country"], today)}
-        for name in cfg["settings"]["sources"]:
+        for name in [*cfg["settings"]["sources"], *(["devpost"] if cfg["settings"]["use_devpost"] else [])]:
             try:
                 items = sources[name]()
             except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:

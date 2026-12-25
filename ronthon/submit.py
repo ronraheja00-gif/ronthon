@@ -344,7 +344,8 @@ def enter(llm: LLM, ctx, hack: dict, facts: str, pack: dict | None, links: dict,
         f"Enter the hackathon '{hack['title']}'. Start at {b['entry_url'] or hack['url']} (event page: {hack['url']}).\n"
         f"What it wants: {b['summary']}\nOther deliverables: {b['other_deliverables']}\n\n"
         "First check whether this account has already entered; if it has a complete entry, finish with submitted and that evidence. "
-        "Otherwise register or join if needed, then create and send the full entry with the project, links and files. "
+        "If a video link is wanted and links has no `video`, use `video_file`; if the form accepts only YouTube or a similar "
+        "site, finish with missing_info and ask for a YouTube link to the prepared demo.mp4. Otherwise register or join if needed, then create and send the full entry with the project, links and files. "
         "If only registration is possible now and the project is handed in later, register and finish with registered_waiting and "
         "the date submissions open. If the rules turn out to forbid AI-made or automated entries, or need a payment, finish with not_possible.")
 

@@ -25,7 +25,7 @@ Mac or Linux:
 
 | Item | Why |
 |---|---|
-| Sign in to Devpost, Unstop, Devfolio, YouTube | Entries are sent from your own accounts. You type the passwords in a normal Chrome window; the agent never sees them. |
+| Sign in to Unstop and Devfolio (Devpost, YouTube optional) | Entries are sent from your own accounts. You type the passwords in a normal Chrome window; the agent never sees them. |
 | Your details | Forms are filled only with what you wrote here. |
 | Claude API key | Does the thinking. Billed per use, separately from a Claude subscription. The default model needs 30-day data retention on the API account. |
 | GitHub token (`public_repo`) | Publishes each project and its live demo. |
@@ -43,7 +43,8 @@ It mails you in one other case: when the Claude key stops working, because then 
 ## Limits
 
 - Prototypes are self-contained browser apps. Events that require a server, a sponsor's cloud, hardware or a native mobile app are skipped.
-- Websites may restrict automated use of accounts in their terms. Check them; you are responsible for your accounts.
+- **Devpost and YouTube are off by default.** Devpost's terms forbid automated software on the site, and YouTube restricts it. You can switch them on in Setup, at the risk of losing the account. With YouTube off, videos are hosted on your GitHub page, and events that accept only YouTube links wait under **Needs you**.
+- Other sites and events can have such rules too. The agent skips events whose own rules forbid it, but you are responsible for your accounts.
 - Untick "Submit without asking me" in Setup to approve every entry before it goes out.
 
 ## Where things are kept

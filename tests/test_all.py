@@ -37,6 +37,8 @@ def test_whole_journey(cfg, server, monkeypatch):
     monkeypatch.setattr(video, "speak", fake_voice)
     monkeypatch.setattr(publish, "github", lambda *a, **k: {"repo": "https://github.com/t/tally", "live": "https://t.github.io/tally/"})
     monkeypatch.setattr(submit, "upload_video", lambda *a, **k: submit.Outcome(status="uploaded", link="https://youtu.be/x"))
+    cfg["settings"]["use_youtube"] = True
+    config.save(cfg)
     add(server.url + "/")
     fake = Client(server.url)
     llm = LLM(cfg, client=fake)
@@ -112,9 +114,9 @@ def test_dashboard_refuses_other_sites_and_hides_secrets(cfg):
     cfg["secrets"]["github_token"] = "ghp_topsecret"
     config.save(cfg)
     assert b"ghp_topsecret" not in c.get("/setup", base_url=base).data
-    c.post("/setup", base_url=base, headers={"Origin": base}, data={"profile.city": "Nashik", "secrets.github_token": "", "settings.authorised": "on"})
+    c.post("/setup", base_url=base, headers={"Origin": base}, data={"profile.city": "Springfield", "secrets.github_token": "", "settings.authorised": "on"})
     saved = config.load()
-    assert saved["profile"]["city"] == "Nashik" and saved["secrets"]["github_token"] == "ghp_topsecret"
+    assert saved["profile"]["city"] == "Springfield" and saved["secrets"]["github_token"] == "ghp_topsecret"
 
 
 def test_answer_puts_entry_back_to_work(cfg):
@@ -147,11 +149,15 @@ def test_github_publish(cfg, tmp_path, monkeypatch):
     assert out["live"] == "https://tee.github.io/tally-2/" and ("POST", "/repos/Tee/tally-2/pages") in calls
 
 
-def test_blocked_addresses(monkeypatch):
+def test_blocked_addresses(cfg, monkeypatch):
     monkeypatch.delenv("RONTHON_TEST")
     for u in ("file:///etc/passwd", "http://localhost/", "http://192.168.1.1/", "https://mail.google.com/x", "https://www.paypal.com/", "javascript:1"):
         assert browser.is_blocked(u), u
-    assert not browser.is_blocked("https://devpost.com/")
+    assert not browser.is_blocked("https://unstop.com/")
+    assert browser.is_blocked("https://x.devpost.com/") and browser.is_blocked("https://studio.youtube.com/")  # off by default
+    cfg["settings"].update(use_devpost=True, use_youtube=True)
+    config.save(cfg)
+    assert not browser.is_blocked("https://x.devpost.com/")
 
 
 def test_sensitive_words_do_not_catch_normal_fields():

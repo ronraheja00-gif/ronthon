@@ -90,7 +90,7 @@ def enter_one(cfg: dict, llm: LLM, h: dict) -> None:
             db.update(hid, links=links)
             db.log(f"Live at {links['live']}", hid)
     with browser.signed_in(show) as ctx:
-        if pack and brief["needs_video"] and "video" not in links:
+        if pack and brief["needs_video"] and "video" not in links and cfg["settings"]["use_youtube"]:
             say(f"Uploading the video for {pack['name']}")
             o = submit.upload_video(llm, ctx, {**h, "links": links}, get_facts(cfg), pack, folder)
             if o.status != "uploaded" or not o.link:
