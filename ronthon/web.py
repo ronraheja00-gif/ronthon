@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from flask import Flask, abort, flash, redirect, render_template, request, send_from_directory, url_for
 
 from . import browser, config, db, reader, runner
+from .llm import plan_use, signed_in
 
 LABELS = {"found": "Found", "queued": "Queued", "submitting": "Sending", "submitted": "Submitted", "selected": "Selected",
           "not_selected": "Not selected", "skipped": "Skipped", "waiting": "Waiting", "needs_you": "Needs you",
@@ -109,7 +110,7 @@ def home():
         selected=n.get("selected", 0), heat=heat("quarter" if request.args.get("heat") == "quarter" else "week"),
         track=track(active[0] if active else None), stops=stops, next_due=upcoming[0] if upcoming else None,
         filters=list(FILTERS), flt=flt, rows=rows[(page - 1) * PER_PAGE:page * PER_PAGE], total=len(rows), page=page, per=PER_PAGE,
-        spent=db.spent_since(time.time() - 86400))
+        use=plan_use(), cap=config.load()["settings"]["max_plan_use"])
 
 
 @app.get("/entry/<path:hid>")
@@ -180,7 +181,7 @@ def setup():
         for section in ("profile", "secrets", "settings"):
             for k, old in cfg[section].items():
                 name = f"{section}.{k}"
-                if section == "settings" and k in ("paused", "model", "voice", "sources"):
+                if section == "settings" and k in ("paused", "voice", "sources"):
                     continue
                 if isinstance(old, bool):
                     cfg[section][k] = name in f
@@ -196,7 +197,7 @@ def setup():
         runner.wake.set()
         flash("Saved.")
         return redirect(url_for("setup"))
-    return render_template("setup.html", sites=SITES, opened={s: float(db.kv_get(f"login:{s}", "0")) for s in SITES},
+    return render_template("setup.html", claude=signed_in(), sites=SITES, opened={s: float(db.kv_get(f"login:{s}", "0")) for s in SITES},
                            has={k: bool(v) for k, v in cfg["secrets"].items()})
 
 

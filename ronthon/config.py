@@ -16,14 +16,14 @@ DEFAULTS = {
         "course_and_year": "", "skills": "", "bio": "", "github_url": "", "linkedin_url": "",
         "website_url": "", "team_name": "", "team_members": "", "interests": "",
     },
-    "secrets": {"anthropic_api_key": "", "github_token": "", "gmail_address": "", "gmail_app_password": ""},
+    "secrets": {"github_token": "", "gmail_address": "", "gmail_app_password": ""},
     "settings": {
-        "model": "claude-opus-5-6",
+        "model": "opus",             # or "sonnet": uses less of the plan
         "authorised": False,          # user agreed that the agent may accept rules and submit for them
         "auto_submit": True,          # False = stop at the last button and wait
         "paused": False,
         "max_submissions_per_week": 3,
-        "daily_budget_usd": 15.0,
+        "max_plan_use": 70,           # percent of the Claude plan after which nothing new is started
         "min_score": 60,
         "min_hours_left": 12,
         "discover_every_hours": 12,
@@ -71,8 +71,9 @@ def missing_setup(cfg: dict) -> list[str]:
                        ("skills", "your skills")]:
         if not str(p[key]).strip():
             out.append(label)
-    if not (s["anthropic_api_key"] or os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
-        out.append("a Claude API key")
+    from .llm import signed_in  # imported late: llm needs this module
+    if not signed_in():
+        out.append("signing in to Claude")
     if not s["github_token"]:
         out.append("a GitHub token")
     if not (s["gmail_address"] and s["gmail_app_password"]):

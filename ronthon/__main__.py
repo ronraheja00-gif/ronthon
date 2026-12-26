@@ -1,15 +1,17 @@
 """python -m ronthon             start the agent and open the dashboard
+python -m ronthon signin       connect your Claude plan (installs Claude Code if it is missing)
 python -m ronthon autostart    start it by itself whenever this computer is switched on"""
 from __future__ import annotations
 
 import logging
 import socket
+import subprocess
 import sys
 import threading
 import webbrowser
 from pathlib import Path
 
-from . import db, runner
+from . import db, llm, runner
 from .web import app
 
 PORT = 7717
@@ -35,7 +37,29 @@ def autostart() -> None:
     print(f"Done. Ronthon now starts with this computer. To undo, delete {f}")
 
 
+def signin() -> None:
+    """Runs in the start window, because the sign-in may ask for a code."""
+    db.init()
+    if llm.signed_in(fresh=True):
+        return
+    if not llm.find_claude():
+        print("Installing Claude Code from claude.ai ...")
+        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "irm https://claude.ai/install.ps1 | iex"]
+                       if sys.platform == "win32" else ["bash", "-c", "curl -fsSL https://claude.ai/install.sh | bash"])
+    exe = llm.find_claude()
+    if not exe:
+        sys.exit("Claude Code could not be installed. Follow https://code.claude.com/docs/en/setup and then start again.")
+    print("Sign in with your Claude account in the browser window that opens.")
+    if subprocess.run([exe, "auth", "login", "--claudeai"]).returncode == 0:
+        db.kv_set("claude_refused", "")
+    if not llm.signed_in(fresh=True):
+        sys.exit("Not signed in to Claude. Start again to retry.")
+    print("Claude is connected.")
+
+
 def main() -> None:
+    if "signin" in sys.argv:
+        return signin()
     if "autostart" in sys.argv:
         return autostart()
     url = f"http://127.0.0.1:{PORT}/"

@@ -100,7 +100,7 @@ def websearch(llm: LLM, interests: str, country: str, today: str) -> list[dict]:
         f"Today is {today}. Find online hackathons, idea challenges and buildathons that accept entries now, are free to "
         f"enter, and are open to people in {country}. Interests: {interests or 'any'}. "
         "Skip events hosted on devpost.com, unstop.com or devfolio.co: those are already covered.",
-        WebHits, tools=[{"type": "web_search_20260318", "name": "web_search", "max_uses": 8}])
+        WebHits, search=True)
     out = []
     for h in found.hackathons:
         parts = urlsplit(h.url)

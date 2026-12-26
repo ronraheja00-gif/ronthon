@@ -27,7 +27,7 @@ Mac or Linux:
 |---|---|
 | Sign in to Devpost, Unstop, Devfolio, YouTube | Entries are sent from your own accounts. You type the passwords in a normal Chrome window; the agent never sees them. |
 | Your details | Forms are filled only with what you wrote here. |
-| Claude API key | Does the thinking. Billed per use, separately from a Claude subscription. The default model needs 30-day data retention on the API account. |
+| Claude sign-in | Does the thinking, through your own Claude plan (Pro or higher). No API key. The start file installs Claude Code if needed and opens the sign-in. |
 | GitHub token (`public_repo`) | Publishes each project and its live demo. |
 | Gmail app password | Reads results, sends you the good news. |
 
@@ -38,10 +38,11 @@ Mac or Linux:
 - Get around CAPTCHAs, type passwords or codes, or pay for anything. Such entries wait under **Needs you**, without a mail.
 - Send an entry twice. If the result of a send is unclear, it asks you to look.
 
-It mails you in one other case: when the Claude key stops working, because then nothing runs at all.
+It mails you in one other case: when Claude is signed out, because then nothing runs at all.
 
 ## Limits
 
+- **It uses your Claude plan's own limits**, the same ones your chats use. It starts nothing new above 70% (change this in Setup), waits for the reset, and continues where it stopped. On a small plan an entry can take several limit windows. The sign-in is for your personal use: do not run it for other people.
 - Prototypes are self-contained browser apps. Events that require a server, a sponsor's cloud, hardware or a native mobile app are skipped.
 - **Devpost and YouTube are on.** Devpost's terms forbid automated software on the site, and YouTube restricts it, so those accounts could be closed. You can switch them off in Setup. With YouTube off, videos are hosted on your GitHub page, and events that accept only YouTube links wait under **Needs you**.
 - Other sites and events can have such rules too. The agent skips events whose own rules forbid it, but you are responsible for your accounts.
@@ -61,7 +62,8 @@ The tests run a full journey in a real browser against a local hackathon site. C
 
 | File | Job |
 |---|---|
-| `runner.py` | The loop, retries, weekly and daily limits |
+| `runner.py` | The loop, retries, weekly limit |
+| `llm.py` | Talks to Claude Code, plan limits |
 | `discover.py`, `reader.py` | Finding events, reading rules, deciding |
 | `builder.py`, `deck.py`, `video.py` | Prototype, deck, video, fact check |
 | `publish.py`, `submit.py` | GitHub, form filling and its safety checks |

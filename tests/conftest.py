@@ -14,15 +14,16 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 
 @pytest.fixture()
-def cfg():
-    from ronthon import config, db
+def cfg(monkeypatch):
+    from ronthon import config, db, llm
+    monkeypatch.setattr(llm, "signed_in", lambda fresh=False: True)
     for name in ("ronthon.db", "config.json"):
         config.path(name).unlink(missing_ok=True)
     db.init()
     c = config.load()
     c["profile"].update(full_name="Test Person", email="t@example.com", phone="+10000000000", city="Pune",
                         occupation="Designer", skills="HTML")
-    c["secrets"].update(anthropic_api_key="x", github_token="x", gmail_address="t@example.com", gmail_app_password="x")
+    c["secrets"].update(github_token="x", gmail_address="t@example.com", gmail_app_password="x")
     c["settings"].update(authorised=True, show_browser=False, sources=[])
     config.save(c)
     return c

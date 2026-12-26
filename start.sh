@@ -8,4 +8,5 @@ if [ ! -f .venv/ready ]; then
   .venv/bin/python -m playwright install chromium
   touch .venv/ready
 fi
+.venv/bin/python -m ronthon signin
 exec .venv/bin/python -m ronthon "$@"

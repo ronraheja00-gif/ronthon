@@ -1,7 +1,6 @@
-"""Stands in for the Anthropic client. Answers by schema; plays the form-filling agent from what the page view shows."""
+"""Stands in for Claude Code. Answers by schema; plays the form-filling agent from what the page view shows."""
 import json
 import re
-from types import SimpleNamespace as NS
 
 APP = """<!doctype html><html lang=en><head><meta charset=utf-8><title>Tally</title><style>body{font:18px sans-serif;margin:40px;max-width:900px}
 input,button{font:inherit;padding:10px}li{padding:8px 0}</style></head><body><h1>Tally</h1><p>Add prices and see the total.</p>
@@ -37,37 +36,20 @@ ANSWERS = {
 
 
 class Client:
+    """Use as LLM(cfg, chat=client.chat)."""
+
     def __init__(self, url):
-        self.url, self.calls, self.tried_lie, self.prototypes = url, [], False, 0
-        self.beta = NS(messages=NS(stream=self.stream))
-        self.step = 0
+        self.url, self.calls, self.prototypes, self.step = url, [], 0, 0
+        self.log = []
 
-    def stream(self, **kw):
-        assert all(k in kw for k in ("model", "max_tokens", "system", "messages"))
-        names = [t.get("name") for t in kw.get("tools", [])]
-        fmt = kw["output_config"].get("format")
-        if "final_click" in names:
-            content, stop = self.browse(kw["messages"]), "tool_use"
-        elif fmt:
-            title = next(k for k in [*ANSWERS, "Unsupported", "Verdict"] if set(fmt["schema"]["properties"]) == self.fields(k))
-            content, stop = [NS(type="text", text=json.dumps(self.answer(title, kw)))], "end_turn"
-        else:
-            self.prototypes += 1
-            content, stop = [NS(type="text", text="Here:\n" + (BROKEN if self.prototypes == 1 else APP))], "end_turn"
-        msg = NS(content=content, stop_reason=stop, usage=NS(input_tokens=1000, output_tokens=100, cache_creation_input_tokens=0,
-                                                              cache_read_input_tokens=0, server_tool_use=None))
-
-        class Ctx:
-            def __enter__(s): return NS(get_final_message=lambda: msg)
-            def __exit__(s, *a): return False
-        return Ctx()
+    def chat(self, system, *, model, effort, schema=None, search=False):
+        return Talk(self, schema)
 
     def fields(self, k):
         return {"Unsupported": {"problems"}, "Verdict": {"hackathon_id", "kind", "summary", "next_step", "suspicious"}}.get(k) or set(ANSWERS[k])
 
-    def answer(self, k, kw):
+    def answer(self, k, text):
         self.calls.append(k)
-        text = kw["messages"][0]["content"]
         if k == "Unsupported":
             return {"problems": ["'50,000 users' is not in the facts"] if "50,000" in text else []}
         if k == "Verdict":
@@ -80,12 +62,8 @@ class Client:
 
     def browse(self, messages):
         """Each turn returns one tool call; refs come from the latest page view, as they would for Claude."""
-        last = messages[-1]["content"]
-        view = last if isinstance(last, str) else str(last[-1]["content"])
-        err = not isinstance(last, str) and last[-1]["is_error"]
-        self.log = getattr(self, "log", [])
-        self.log.append((err, view[:200]))
-        views = [str(b["content"]) for m in messages if m["role"] == "user" and not isinstance(m["content"], str) for b in m["content"] if "<controls>" in str(b["content"])]
+        self.log.append(("(did not work)" in messages[-1], messages[-1][:400]))
+        views = [t for t in messages if "<controls>" in t]
         refs = dict((lab, r) for r, lab in re.findall(r'\[(\d+-\d+)\] \{.*?"label": "([^"]*)"', views[-1])) if views else {}
         ref = lambda s: next(r for lab, r in refs.items() if s in lab)
         about = lambda t: ("fill", {"fields": [{"ref": ref("About"), "text": t}]})
@@ -105,8 +83,30 @@ class Client:
         ]
         name, args = plan[self.step]()
         self.step += 1
-        return [NS(type="tool_use", id=f"t{self.step}", name=name, input=args)]
+        return {"calls": [{"tool": name, "input": args}]}
 
     @staticmethod
     def fin(status, evidence):
         return dict(status=status, evidence=evidence, reason="", questions=[], next_date="", link="")
+
+
+class Talk:
+    def __init__(self, client, schema):
+        self.client, self.schema, self.heard = client, schema, []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+    def send(self, content):
+        c, text = self.client, content if isinstance(content, str) else "\n".join(b.get("text", "") for b in content)
+        self.heard.append(text)
+        if not self.schema:
+            c.prototypes += 1
+            return "Here:\n" + (BROKEN if c.prototypes == 1 else APP)
+        have = set(self.schema["properties"])
+        if have == {"calls"}:
+            return c.browse(self.heard)
+        return c.answer(next(k for k in [*ANSWERS, "Unsupported", "Verdict"] if have == c.fields(k)), text)

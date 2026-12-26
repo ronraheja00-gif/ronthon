@@ -14,7 +14,7 @@
 
 <div class="bar">
   <span class="round"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
-  <div class="grow">{{ agent }}<small>${{ '%.2f'|format(spent) }} of ${{ '%.0f'|format(cfg.settings.daily_budget_usd) }} Claude budget used in the last 24 hours</small></div>
+  <div class="grow">{{ agent }}<small>{% for w in use %}{{ w.used }}% of {{ w.name }} Claude limit used{{ ', ' if not loop.last }}{% else %}Runs on your Claude plan{% endfor %}. Starts nothing new above {{ cap }}%</small></div>
   {% if missing %}<a class="warn" href="{{ url_for('setup') }}">Setup needs {{ missing|length }} more {{ 'thing' if missing|length == 1 else 'things' }}</a>
   {% elif needs %}<a class="warn" href="{{ url_for('needs_you') }}">{{ needs }} {{ 'entry needs' if needs == 1 else 'entries need' }} you</a>{% endif %}
   <form class="in" method="post" action="{{ url_for('pause') }}"><button>{{ 'Resume agent' if cfg.settings.paused else 'Pause agent' }}</button></form>

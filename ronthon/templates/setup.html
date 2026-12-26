@@ -30,8 +30,7 @@
   {{ check('profile', 'age_18_plus', 'I am 18 or older', False) }}{{ check('profile', 'is_student', 'I am a student', False) }}
 </div></section>
 
-<section class="card"><header><h2>3. Keys</h2></header><p class="dim">Stored only on this computer.</p><br><div class="form">
-  {{ secret('anthropic_api_key', 'Claude API key', 'https://platform.claude.com/settings/keys', 'Create key', 'Billed separately from a Claude subscription.') }}
+<section class="card"><header><h2>3. Connections</h2></header><p class="dim">{% if claude %}Claude is connected through your own Claude plan. No API key is used.{% else %}Claude is not connected. Close the agent and run its start file again: it opens the Claude sign-in.{% endif %} The keys below are stored only on this computer.</p><br><div class="form">
   {{ secret('github_token', 'GitHub token', 'https://github.com/settings/tokens/new?scopes=public_repo&description=Ronthon', 'Create token', 'Needs only the public_repo box. Projects are published as public repositories.') }}
   {{ field('secrets', 'gmail_address', 'Gmail address', 'The one you use on the hackathon sites', 'email') }}
   {{ secret('gmail_app_password', 'Gmail app password', 'https://myaccount.google.com/apppasswords', 'Create app password', 'Needs 2-step verification. Used to spot results and mail you.') }}
@@ -39,7 +38,8 @@
 
 <section class="card"><header><h2>4. Limits and permission</h2></header><div class="form">
   {{ field('settings', 'max_submissions_per_week', 'Entries per week, at most', 'A few strong entries do better than many weak ones', 'number') }}
-  {{ field('settings', 'daily_budget_usd', 'Claude budget per 24 hours (USD)', 'The agent stops for the day when this is used up', 'number') }}
+  {{ field('settings', 'max_plan_use', 'Start nothing new above this share of your Claude limit (%)', 'Keeps the rest of your plan free for you. Work already begun is finished', 'number') }}
+  <label>Claude model<select name="settings.model">{% for v, t in (('opus', 'Opus: best work'), ('sonnet', 'Sonnet: uses less of your plan')) %}<option value="{{ v }}" {{ 'selected' if cfg.settings.model == v }}>{{ t }}</option>{% endfor %}</select></label>
   {{ field('settings', 'min_score', 'Minimum fit score (0-100)', type='number') }}
   {{ field('settings', 'min_hours_left', 'Skip events with fewer hours left', type='number') }}
   {{ field('settings', 'discover_every_hours', 'Search every (hours)', type='number') }}{{ field('settings', 'inbox_every_minutes', 'Check mail every (minutes)', type='number') }}

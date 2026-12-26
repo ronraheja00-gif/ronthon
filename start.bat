@@ -13,6 +13,11 @@ if not exist .venv\ready (
   .venv\Scripts\python -m playwright install chromium || goto :fail
   echo ok> .venv\ready
 )
+.venv\Scripts\python -m ronthon signin
+if errorlevel 1 (
+  pause
+  exit /b 1
+)
 .venv\Scripts\python -m ronthon
 pause
 exit /b 0

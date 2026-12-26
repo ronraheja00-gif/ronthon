@@ -2,15 +2,15 @@
 from __future__ import annotations
 
 import json
+import shutil
 import threading
 import time
 import traceback
 from datetime import datetime, timezone
-
-import anthropic
+from pathlib import Path
 
 from . import browser, builder, config, db, discover, inbox, publish, reader, submit
-from .llm import LLM, BudgetReached
+from .llm import LLM, ClaudeDown, NotSignedIn, PlanLimit
 
 READ_PER_ROUND = 8
 wake = threading.Event()
@@ -31,6 +31,7 @@ def due(key: str, seconds: float) -> bool:
 
 def find(cfg: dict, llm: LLM) -> None:
     say("Looking for hackathons")
+    llm.check_room()
     today = datetime.now(timezone.utc).date().isoformat()
     discover.run(cfg, llm, today)
     db.kv_set("last_discover", time.time())
@@ -48,9 +49,10 @@ def read_some(cfg: dict, llm: LLM) -> None:
     with browser.signed_in(cfg["settings"]["show_browser"]) as ctx:
         for h in todo:
             say(f"Reading {h['title']}")
+            llm.check_room()
             try:
                 reader.process(llm, ctx, h, cfg, get_facts(cfg))
-            except (BudgetReached, anthropic.APIError):
+            except (PlanLimit, ClaudeDown, NotSignedIn):
                 raise
             except Exception as e:
                 fail(h, e)
@@ -85,7 +87,7 @@ def enter_one(cfg: dict, llm: LLM, h: dict) -> None:
             pack = json.loads((folder / "pack.json").read_text("utf-8"))
         else:
             say(f"Building for {h['title']}")
-            pack = builder.build(llm, h, cfg, get_facts(cfg), folder)
+            pack = build(llm, h, cfg, folder)
         if "repo" not in links:
             say(f"Publishing {pack['name']} on GitHub")
             links |= publish.github(cfg["secrets"]["github_token"], folder, pack, cfg["profile"]["full_name"])
@@ -104,6 +106,23 @@ def enter_one(cfg: dict, llm: LLM, h: dict) -> None:
         o = submit.enter(llm, ctx, {**h, "links": links}, get_facts(cfg), pack, links, folder,
                          cfg["settings"]["auto_submit"] or db.kv_get(f"approved:{hid}") == "1")
         submit.apply({**h, "links": links}, o)
+
+
+def build(llm: LLM, h: dict, cfg: dict, folder: Path) -> dict:
+    """Builds the entry. If a plan limit cuts it off, the answers so far are kept and used when it resumes."""
+    answers = folder / "answers"
+    llm.keep_answers(answers)
+    try:
+        pack = builder.build(llm, h, cfg, get_facts(cfg), folder)
+    except (PlanLimit, ClaudeDown, NotSignedIn):
+        raise
+    except Exception:
+        shutil.rmtree(answers, ignore_errors=True)  # a failed attempt should be thought through again
+        raise
+    finally:
+        llm.keep_answers(None)
+    shutil.rmtree(answers, ignore_errors=True)
+    return pack
 
 
 def next_entry(cfg: dict) -> dict | None:
@@ -129,9 +148,12 @@ def tick(cfg: dict, llm: LLM) -> None:
     read_some(cfg, llm)
     h = next_entry(cfg)
     if h:
+        llm.check_room()
         try:
             enter_one(cfg, llm, h)
-        except (BudgetReached, anthropic.APIError):
+        except (PlanLimit, ClaudeDown, NotSignedIn) as e:
+            if db.get(h["id"])["state"] == "submitting":
+                fail(h, e)  # cut off right after the sending click: never send it a second time
             raise
         except Exception as e:
             fail(h, e)
@@ -165,16 +187,16 @@ def forever() -> None:
                 tick(cfg, LLM(cfg))
                 db.kv_set("alert", "")
                 say("Idle. Watching for new hackathons and results")
-            except BudgetReached as e:
+            except PlanLimit as e:
                 say(f"{e}. Continues automatically")
                 pause = 900
-            except (anthropic.AuthenticationError, anthropic.PermissionDeniedError):
-                say("The Claude API key was rejected")
-                tell_once(cfg, "key", "The Claude API key was rejected. Open the dashboard and enter a working key.")
+            except NotSignedIn as e:
+                say(str(e))
+                tell_once(cfg, "claude", f"{e}. Close the agent and run its start file again: it opens the Claude sign-in.")
                 pause = 900
-            except anthropic.APIError as e:
-                say("Claude API problem. Trying again soon")
-                db.log(f"Claude API: {type(e).__name__}: {str(e)[:300]}", level="warn")
+            except ClaudeDown as e:
+                say("Claude cannot be reached. Trying again soon")
+                db.log(f"Claude: {str(e)[:300]}", level="warn")
                 pause = 600
             except Exception as e:  # the worker must outlive any single failure
                 say("Something went wrong. Trying again soon")

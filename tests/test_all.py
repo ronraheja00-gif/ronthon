@@ -6,13 +6,13 @@ import time
 import wave
 from datetime import datetime, timezone
 
-import anthropic
 import httpx
 import pytest
+import fake_claude
 from fake_claude import ANSWERS, Client
 
-from ronthon import browser, builder, config, db, deck, inbox, publish, reader, runner, submit, video, web
-from ronthon.llm import LLM, BudgetReached
+from ronthon import browser, builder, config, db, deck, inbox, llm, publish, reader, runner, submit, video, web
+from ronthon.llm import LLM, PlanLimit, remember_use
 
 
 def fake_voice(text, out, _voice):
@@ -30,7 +30,7 @@ def add(url, **kw):
 
 def test_every_schema_is_accepted_by_the_sdk():
     for m in (reader.Brief, reader.Picks, builder.Ideas, builder.Review, builder.Pack, builder.Claims, video.Demo, submit.Unsupported, inbox.Verdict):
-        assert anthropic.transform_schema(m)["type"] == "object"
+        assert m.model_json_schema()["type"] == "object"
 
 
 def test_whole_journey(cfg, server, monkeypatch):
@@ -41,11 +41,11 @@ def test_whole_journey(cfg, server, monkeypatch):
     config.save(cfg)
     add(server.url + "/")
     fake = Client(server.url)
-    llm = LLM(cfg, client=fake)
+    ai = LLM(cfg, chat=fake.chat)
 
-    runner.read_some(cfg, llm)
+    runner.read_some(cfg, ai)
     assert db.get("devpost:1")["state"] == "queued"
-    runner.enter_one(cfg, llm, db.get("devpost:1"))
+    runner.enter_one(cfg, ai, db.get("devpost:1"))
 
     h = db.get("devpost:1")
     assert h["state"] == "submitted", (h["reason"], fake.log)
@@ -67,12 +67,12 @@ def test_whole_journey(cfg, server, monkeypatch):
     got, want = Image.open(first).convert("RGB").getpixel((1800, 100)), tuple(bytes.fromhex(deck.colour("#FFD400")))
     assert all(abs(a - b) < 8 for a, b in zip(got, want)), (got, want)
     assert (folder / "deck.pptx").stat().st_size > 20000 and (folder / "proof" / "submitted.png").exists()
-    assert runner.next_entry(cfg) is None and db.spent_since(0) > 0
+    assert runner.next_entry(cfg) is None
 
     # result mail
     sent = []
     msg = email.message_from_bytes(b"From: team@devpost.com\r\nSubject: Tiny Tools Hack finalists\r\n\r\nYou made it.", policy=email.policy.default)
-    inbox.handle(llm, cfg, msg, db.by_state("submitted"), send=lambda c, s, t: sent.append(s))
+    inbox.handle(ai, cfg, msg, db.by_state("submitted"), send=lambda c, s, t: sent.append(s))
     assert sent == ["You are selected: Tiny Tools Hack"] and db.get("devpost:1")["state"] == "selected"
 
     for i in (2, 3):  # two entries with the same deadline
@@ -142,10 +142,51 @@ def test_unclear_send_is_never_repeated(cfg):
     assert db.get("devpost:1")["state"] == "needs_you"
 
 
-def test_budget_stops_spending(cfg):
-    db.spend(99, "x")
-    with pytest.raises(BudgetReached):
-        LLM(cfg, client=Client("")).send("x", "s", [{"role": "user", "content": "hi"}])
+def test_leaves_room_in_the_plan(cfg):
+    ai, soon = LLM(cfg), time.time() + 3600
+    ai.check_room()
+    seen = lambda used, resets: remember_use({"status": "allowed", "unifiedWindows": {"five_hour": {"utilization": used, "resetsAt": resets}}})
+    seen(0.4, soon)
+    ai.check_room()
+    seen(0.8, soon)
+    with pytest.raises(PlanLimit, match="80%"):
+        ai.check_room()
+    seen(0.8, time.time() - 1)  # that window has reset
+    ai.check_room()
+    assert remember_use({"status": "rejected", "resetsAt": soon}) == soon
+    with pytest.raises(PlanLimit):
+        ai.check_room()
+
+
+def test_work_resumes_after_a_limit(cfg, tmp_path):
+    asked = []
+
+    class Talk(fake_claude.Talk):
+        def send(self, content):
+            asked.append(content)
+            if content == "b" and len(asked) == 2:
+                raise PlanLimit("full")
+            return "answer " + content
+
+    ai = LLM(cfg, chat=lambda *a, **k: Talk(None, None))
+    ai.keep_answers(tmp_path / "answers")
+    ai.text("x", "s", "a")
+    with pytest.raises(PlanLimit):
+        ai.text("x", "s", "b")
+    assert ai.text("x", "s", "a") == "answer a" and ai.text("x", "s", "b") == "answer b" and asked == ["a", "b", "b"]
+
+
+def test_a_refused_sign_in_is_remembered(cfg, monkeypatch):
+    monkeypatch.undo()  # the real check, not the stand-in
+    problem = llm.Chat._problem("Not logged in · Please run /login", None)
+    assert isinstance(problem, llm.NotSignedIn) and not llm.signed_in(fresh=True)
+    assert isinstance(llm.Chat._problem("fetch failed", None), llm.ClaudeDown)
+    assert isinstance(llm.Chat._problem("You've hit your session limit", None), PlanLimit)
+
+
+def test_no_api_key_reaches_claude(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "secret")
+    assert "ANTHROPIC_API_KEY" not in llm._env()
 
 
 def test_dashboard_refuses_other_sites_and_hides_secrets(cfg):

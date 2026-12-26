@@ -90,7 +90,7 @@ class Unsupported(BaseModel):
 
 
 def _tool(name: str, description: str, **props) -> dict:
-    return {"name": name, "description": description, "strict": True, "eager_input_streaming": False,
+    return {"name": name, "description": description,
             "input_schema": {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}}
 
 

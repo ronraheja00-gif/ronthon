@@ -17,7 +17,6 @@ CREATE TABLE IF NOT EXISTS hackathons(
   filled TEXT DEFAULT '[]', attempts INTEGER DEFAULT 0, submitted_at REAL, created REAL, updated REAL);
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, ts REAL, hid TEXT, level TEXT, text TEXT);
 CREATE TABLE IF NOT EXISTS questions(id INTEGER PRIMARY KEY, hid TEXT, question TEXT UNIQUE, answer TEXT DEFAULT '');
-CREATE TABLE IF NOT EXISTS usage(ts REAL, usd REAL, purpose TEXT);
 CREATE TABLE IF NOT EXISTS mails(uid TEXT PRIMARY KEY, ts REAL);
 CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
 """
@@ -116,16 +115,6 @@ def answer(qid: int, text: str) -> str:
         c.execute("UPDATE questions SET answer=? WHERE id=?", (text, qid))
         r = c.execute("SELECT hid FROM questions WHERE id=?", (qid,)).fetchone()
     return r["hid"] if r else ""
-
-
-def spend(usd: float, purpose: str) -> None:
-    with conn() as c:
-        c.execute("INSERT INTO usage VALUES(?,?,?)", (time.time(), usd, purpose))
-
-
-def spent_since(ts: float) -> float:
-    with conn() as c:
-        return c.execute("SELECT COALESCE(SUM(usd),0) FROM usage WHERE ts>?", (ts,)).fetchone()[0]
 
 
 def mail_is_new(uid: str) -> bool:
