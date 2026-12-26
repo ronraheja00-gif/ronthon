@@ -86,5 +86,7 @@ def missing_setup(cfg: dict) -> list[str]:
 def facts(cfg: dict, answers: list[dict]) -> str:
     """The only personal facts the agent may state. Never includes secrets."""
     rows = [f"{k.replace('_', ' ')}: {v}" for k, v in cfg["profile"].items() if v not in ("", None)]
+    mates = [m for m in cfg["profile"]["team_members"].splitlines() if m.strip()]
+    rows.append(f"team size: {1 + len(mates)}{'' if mates else ' (entering alone)'}")
     rows += [f"Q: {a['question']}\nA: {a['answer']}" for a in answers]
     return "\n".join(rows)
